@@ -1,0 +1,79 @@
+package ly.img.editor.configuration.design.callback
+
+import kotlinx.coroutines.CancellationException
+import ly.img.editor.configuration.design.DesignConfigurationBuilder
+import ly.img.editor.core.ExportFormat
+import java.nio.ByteBuffer
+
+/**
+ * The callback that is invoked when the export button is clicked.
+ */
+suspend fun DesignConfigurationBuilder.onExport(
+    preExport: suspend DesignConfigurationBuilder.() -> Unit = {
+        onPreExport()
+    },
+    exportByteBuffer: suspend DesignConfigurationBuilder.() -> ByteBuffer = {
+        onExportByteBuffer()
+    },
+    postExport: suspend DesignConfigurationBuilder.(ByteBuffer) -> Unit = {
+        onPostExport(it)
+    },
+    error: suspend DesignConfigurationBuilder.(Exception) -> Unit = {
+        onExportError(it)
+    },
+    finally: suspend DesignConfigurationBuilder.() -> Unit = {
+        onExportFinally()
+    },
+) {
+    try {
+        preExport()
+        val result = exportByteBuffer()
+        postExport(result)
+    } catch (exception: Exception) {
+        error(exception)
+    } finally {
+        finally()
+    }
+}
+
+/**
+ * The callback that is invoked before the export is started.
+ */
+fun DesignConfigurationBuilder.onPreExport() {
+    showLoading = true
+}
+
+/**
+ * The callback that exports the content of the editor into [ByteBuffer].
+ */
+suspend fun DesignConfigurationBuilder.onExportByteBuffer(): ByteBuffer = export(
+    block = requireNotNull(editorContext.engine.scene.get()),
+    format = exportFormat(default = ExportFormat.PDF),
+)
+
+/**
+ * The callback that is invoked after [onExportByteBuffer] and handles its output.
+ */
+suspend fun DesignConfigurationBuilder.onPostExport(byteBuffer: ByteBuffer) {
+    val format = exportFormat(default = ExportFormat.PDF)
+    val file = writeToFile(byteBuffer = byteBuffer, format = format)
+    shareFile(file = file, format = format)
+}
+
+/**
+ * The callback that is invoked in case any of the export functions throw an exception.
+ */
+fun DesignConfigurationBuilder.onExportError(error: Exception) {
+    if (error is CancellationException) {
+        throw error
+    }
+    this.error = error
+}
+
+/**
+ * The callback that is invoked as the last step of [onExportByteBuffer].
+ * It always runs, no matter success or failure on previous steps.
+ */
+fun DesignConfigurationBuilder.onExportFinally() {
+    showLoading = false
+}
